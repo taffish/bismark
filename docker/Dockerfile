@@ -146,12 +146,12 @@ RUN set -eux; \
 FROM debian:12-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS bismark-fetch
 
 ARG TARGETARCH
-ARG BISMARK_VERSION=3.4.0
-ARG BISMARK_TAG=bismark-rust-v3.4.0
-ARG BISMARK_COMMIT=3225cc7e04543d87e8efc05b5d0ab39823a438c6
-ARG BISMARK_AMD64_SHA256=4293be5788538d99bbb6095a5e33f9d3181ba153b6e0550f45ad22d89a728002
-ARG BISMARK_ARM64_SHA256=0dae5d226ea1efcf86a42e38aaa04f3e42373ec6da759d4405a79e38e1135e0f
-ARG BISMARK_SOURCE_SHA256=034b9984f691eb0cb2bf85aeac9936fbb8440c136f143945f91543864f533f9e
+ARG BISMARK_VERSION=3.5.0
+ARG BISMARK_TAG=bismark-rust-v3.5.0
+ARG BISMARK_COMMIT=2d22ab0f641703b12eb84d6647e1b925478f0c99
+ARG BISMARK_AMD64_SHA256=b4b75a82c58dbdb8cb166c900242f4b935b0b78ea0549984960cb813f7661d76
+ARG BISMARK_ARM64_SHA256=046650a7bbbb2f0ae86554e89c64d6903ae1a92f5764bf911988a7304aa1d358
+ARG BISMARK_SOURCE_SHA256=9290a903d7d1dd11ee45f11d75f6f2f4f0a962a1f8397676a7b3558a03c40294
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -247,6 +247,51 @@ RUN set -eux; \
       printf 'target_arch=%s\n' "${TARGETARCH}"; \
     } > /opt/bismark/share/provenance/source.txt
 
+FROM rust:1.100.0-slim-trixie@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS report-builder
+
+ARG BISMARK_VERSION=3.5.0
+ARG BISMARK_COMMIT=2d22ab0f641703b12eb84d6647e1b925478f0c99
+ARG SOURCE_DATE_EPOCH=1795793038
+ENV DEBIAN_FRONTEND=noninteractive CARGO_BUILD_JOBS=2 CARGO_NET_RETRY=5
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Debian APT is a live mirror. Cargo.lock fixes crate checksums and git revisions,
+# but registry/git availability can drift; retry transient failures, never unlock.
+# This stage changes only report text encoding. All analysis tools remain the
+# checksum-verified official multicall binary from bismark-fetch.
+RUN set -eux; \
+    for attempt in 1 2 3 4 5; do \
+      if apt-get -o Acquire::Retries=3 update \
+       && apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+          build-essential ca-certificates git patch pkg-config; then break; fi; \
+      if [ "$attempt" = 5 ]; then exit 1; fi; \
+      sleep 5; \
+    done; \
+    apt-get clean; rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY --from=bismark-fetch /tmp/bismark/source /build/source
+COPY docker/report-text-escaping.patch /build/report-text-escaping.patch
+RUN set -eux; \
+    cd source; \
+    patch --batch --forward --fuzz=0 -p1 < /build/report-text-escaping.patch; \
+    export BISMARK_GIT_HASH="${BISMARK_COMMIT:0:7}+taffish-report-text"; \
+    for attempt in 1 2 3 4 5; do \
+      if cargo build --release --locked --manifest-path rust/Cargo.toml \
+         --bin bismark2report --bin bismark2summary; then break; fi; \
+      if [ "$attempt" = 5 ]; then exit 1; fi; \
+      sleep 5; \
+    done; \
+    install -d /opt/bismark-reports/bin /opt/bismark-reports/provenance; \
+    install -m 0755 rust/target/release/bismark2report rust/target/release/bismark2summary /opt/bismark-reports/bin/; \
+    strip --strip-unneeded /opt/bismark-reports/bin/bismark2report /opt/bismark-reports/bin/bismark2summary; \
+    cp /build/report-text-escaping.patch rust/Cargo.lock /opt/bismark-reports/provenance/; \
+    { printf 'upstream_version=%s\nupstream_commit=%s\npatch=report-text-escaping.patch\nscope=report text encoding only; no analysis algorithm changes\nsource_date_epoch=%s\n' \
+        "$BISMARK_VERSION" "$BISMARK_COMMIT" "$SOURCE_DATE_EPOCH"; \
+      rustc --version; cargo --version; \
+      sha256sum /build/report-text-escaping.patch rust/Cargo.lock /opt/bismark-reports/bin/*; \
+    } > /opt/bismark-reports/provenance/build.txt
+
 FROM debian:12-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS rammap-fetch
 
 ARG TARGETARCH
@@ -334,10 +379,19 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # APT remains a live repository. The official release archive includes its pinned
 # submodules; a missing or changed archive must fail its digest check, not float.
 RUN set -eux; \
-    apt-get -o Acquire::Retries=5 update; \
-    apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
-      autoconf automake binutils build-essential ca-certificates clang-19 cmake \
-      curl libdeflate-dev libomp-19-dev lld-19 zlib1g-dev; \
+    mkdir -p /var/cache/bismark-debs/partial; \
+    for attempt in 1 2 3 4 5; do \
+      if apt-get -o Acquire::Retries=3 update \
+       && apt-get -o Acquire::Retries=3 -o Dir::Cache::archives=/var/cache/bismark-debs install -y --no-install-recommends \
+          autoconf automake binutils build-essential ca-certificates clang-19 cmake \
+          curl libdeflate-dev libomp-19-dev lld-19 zlib1g-dev; then \
+        break; \
+      fi; \
+      if [ "$attempt" = 5 ]; then exit 1; fi; \
+      rm -rf /var/lib/apt/lists/*; \
+      sleep 5; \
+    done; \
+    rm -rf /var/cache/bismark-debs; \
     apt-get clean; rm -rf /var/lib/apt/lists/*
 WORKDIR /tmp/bwamem3-build
 RUN set -eux; \
@@ -358,7 +412,7 @@ RUN set -eux; \
 
 FROM debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 
-ARG BISMARK_VERSION=3.4.0
+ARG BISMARK_VERSION=3.5.0
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -396,6 +450,7 @@ RUN set -eux; \
 
 COPY --from=aligner-builder /opt/aligners /opt/aligners
 COPY --from=bismark-fetch /opt/bismark /opt/bismark
+COPY --from=report-builder /opt/bismark-reports /opt/bismark/reports
 COPY --from=rammap-fetch /opt/rammap /opt/rammap
 COPY --from=bwamem3-builder /opt/bwamem3 /opt/bwamem3
 COPY docker/bismark-smoke.sh /opt/bismark/share/testdata/bismark-smoke.sh
@@ -403,6 +458,12 @@ COPY docker/bismark-smoke.sh /opt/bismark/share/testdata/bismark-smoke.sh
 ENV PATH=/opt/bismark/bin:/opt/aligners/bin:/opt/rammap/bin:/opt/bwamem3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 RUN set -eux; \
+    for report in bismark2report bismark2summary; do \
+      test "$(readlink "/opt/bismark/bin/$report")" = bismark.bin; \
+      rm "/opt/bismark/bin/$report"; \
+      ln -s "../reports/bin/$report" "/opt/bismark/bin/$report"; \
+      "/opt/bismark/bin/$report" --version; \
+    done; \
     chmod 0755 /opt/bismark/share/testdata/bismark-smoke.sh; \
     banner=$(bismark.bin --version); \
     detected=$(printf '%s\n' "$banner" | awk '{for(i=1;i<=NF;i++) if ($i ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/) print substr($i,2)}'); \
@@ -418,7 +479,7 @@ RUN set -eux; \
         esac; \
         ldd "$executable" >> /tmp/bismark-ldd.txt 2>&1; \
       fi; \
-    done < <(find /opt/bismark/bin /opt/aligners/bin /opt/rammap/bin /opt/bwamem3/bin -type f -perm /111 -print0); \
+    done < <(find /opt/bismark/bin /opt/bismark/reports/bin /opt/aligners/bin /opt/rammap/bin /opt/bwamem3/bin -type f -perm /111 -print0); \
     if grep -F "not found" /tmp/bismark-ldd.txt; then exit 1; fi; \
     grep -Fx "upstream_version=${BISMARK_VERSION}" \
       /opt/bismark/share/provenance/source.txt >/dev/null; \

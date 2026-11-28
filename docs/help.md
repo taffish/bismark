@@ -1,4 +1,4 @@
-taf-bismark 3.4.0-r1 — align bisulfite reads, extract calls and view reports
+taf-bismark 3.5.0-r1 — align bisulfite reads, extract calls and view reports
 
 Usage:
   Start in a writable project directory with your reference FASTA and reads.
@@ -26,6 +26,9 @@ For paired-end directional TAPS input (not ordinary bisulfite reads):
   taf-bismark bismark --taps --genome reference/ -o taps -1 R1.fq.gz -2 R2.fq.gz
 Keep the original FASTA and the complete Bwamem3_Index/ together. On x86-64,
 bwa-mem3 needs AVX2. Preparation needs assembly-sized disk and memory.
+Illumina 5-Base also requires that index: use --illumina_5base instead of --taps.
+Only bwa-mem3 is supported for 5-Base. --unmapped saves unaligned pairs in these
+modes; --ambiguous/--ambig_bam are not supported. SLAM-seq is not supported.
 
 Reuse a shared reference read-only:
   The administrator prepares the complete reference as above and grants users

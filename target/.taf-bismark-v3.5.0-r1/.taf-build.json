@@ -1,0 +1,6 @@
+{
+  "artifact": "taf-bismark-v3.5.0-r1",
+  "schema": "taffish.build/v1",
+  "source_sha256": "bb15a64fc4331f606c1702a2ced53244f0d61f7f022fdb1bb4a6f78ed0265362",
+  "wrapper_sha256": "fd1b4a3f44a8763e5b554526d87405fee69357386a89a2b4e744d2ba7ba75195"
+}

@@ -1,0 +1,104 @@
+--- a/rust/bismark/src/report/template.rs
++++ b/rust/bismark/src/report/template.rs
+@@ -23,6 +23,25 @@
+         } else {
+             out.push(doc[i]);
+             i += 1;
++        }
++    }
++    out
++}
++
++/// Encode report text for HTML without changing non-ASCII source bytes.
++/// Braces are encoded too, so later template substitutions cannot alter labels.
++pub(crate) fn escape_html(value: &[u8]) -> Vec<u8> {
++    let mut out = Vec::with_capacity(value.len());
++    for &byte in value {
++        match byte {
++            b'&' => out.extend_from_slice(b"&amp;"),
++            b'<' => out.extend_from_slice(b"&lt;"),
++            b'>' => out.extend_from_slice(b"&gt;"),
++            b'"' => out.extend_from_slice(b"&quot;"),
++            b'\'' => out.extend_from_slice(b"&#39;"),
++            b'{' => out.extend_from_slice(b"&#123;"),
++            b'}' => out.extend_from_slice(b"&#125;"),
++            _ => out.push(byte),
+         }
+     }
+     out
+--- a/rust/bismark/src/report/reports/alignment.rs
++++ b/rust/bismark/src/report/reports/alignment.rs
+@@ -3,7 +3,7 @@
+ use crate::report::reports::{
+     field1_owned, graph_value, join_with, report_lines, strip_first_percent, unknown_tr,
+ };
+-use crate::report::template::{rfind, subst_all};
++use crate::report::template::{escape_html, rfind, subst_all};
+ 
+ /// Captured alignment-report fields (raw bytes, verbatim from the report).
+ #[derive(Debug, Default)]
+@@ -186,8 +186,8 @@
+         b"{{sequences_analysed_in_total}}",
+         a.total_seq_text.unwrap_or(b""),
+     );
+-    doc = subst_all(doc, b"{{filename}}", &o(&a.input_filename));
+-    doc = subst_all(doc, b"{{bismark_version}}", &o(&a.bismark_version));
++    doc = subst_all(doc, b"{{filename}}", &escape_html(&o(&a.input_filename)));
++    doc = subst_all(doc, b"{{bismark_version}}", &escape_html(&o(&a.bismark_version)));
+ 
+     // Alignment-stats pie: unique,no_aln,multiple,no_genomic
+     let aln_stats = join_with(&[&unique, &no_aln, &multiple, &no_genomic], b",");
+--- a/rust/bismark/src/summary/html.rs
++++ b/rust/bismark/src/summary/html.rs
+@@ -42,7 +42,9 @@
+     doc = doc.replacen("{{bioinf_logo_goes_here}}", assets::bioinf_logo(), 1);
+     // 4-5. timestamp + page_title (`/g`, `:1386-1387`).
+     doc = doc.replace("{{report_timestamp}}", timestamp);
+-    doc = doc.replace("{{page_title}}", page_title);
++    let safe_title = crate::report::template::escape_html(page_title.as_bytes());
++    let safe_title = std::str::from_utf8(&safe_title).expect("HTML encoding preserves UTF-8");
++    doc = doc.replace("{{page_title}}", safe_title);
+     // num_samples (`/g`, `:1391`) = TOTAL discovered count.
+     doc = doc.replace("{{num_samples}}", &a.num_samples.to_string());
+     // x-values 1..num_samples (`/g`, `:1393-1399`).
+--- a/rust/bismark/src/summary/plot.rs
++++ b/rust/bismark/src/summary/plot.rs
+@@ -97,6 +97,29 @@
+     }
+ }
+ 
++/// Quote a Plotly label for an inline script, keeping markup as visible text.
++/// HTML entities protect Plotly's text renderer; JS escapes protect the literal.
++fn quote_plot_label(value: &str) -> String {
++    let mut out = String::from("'");
++    for ch in value.chars() {
++        match ch {
++            '&' => out.push_str("&amp;"),
++            '<' => out.push_str("&lt;"),
++            '>' => out.push_str("&gt;"),
++            '\'' => out.push_str("\\u0027"),
++            '\\' => out.push_str("\\\\"),
++            '{' => out.push_str("\\u007b"),
++            '}' => out.push_str("\\u007d"),
++            '\u{2028}' => out.push_str("\\u2028"),
++            '\u{2029}' => out.push_str("\\u2029"),
++            ch if ch <= '\u{1f}' => out.push_str(&format!("\\u{:04x}", ch as u32)),
++            _ => out.push(ch),
++        }
++    }
++    out.push('\'');
++    out
++}
++
+ /// Assemble the plot arrays from the per-sample metrics (Perl `:406-456`).
+ #[must_use]
+ pub fn assemble(samples: &[SampleMetrics]) -> PlotArrays {
+@@ -141,7 +164,7 @@
+             continue;
+         }
+ 
+-        a.categories.push(format!("'{name}'"));
++        a.categories.push(quote_plot_label(&name));
+         a.aligned.push(aligned);
+         a.not_aligned.push(not_aligned);
+         a.ambig.push(ambig);
