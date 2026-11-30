@@ -1,4 +1,4 @@
-taf-bismark 3.5.0-r1 — align bisulfite reads, extract calls and view reports
+taf-bismark 3.5.1-r1 — align bisulfite reads, extract calls and view reports
 
 Usage:
   Start in a writable project directory with your reference FASTA and reads.
@@ -20,6 +20,10 @@ Use a separate writable scratch/output directory per job. Converted reads stream
 by default when supported. For temporary files instead, add --no_stream_converted;
 allow enough scratch space. Select the same aligner when preparing and using an
 index. To use HISAT2, for example, specify --hisat2 in both commands.
+--combined_genome preparation supports Bowtie 2/HISAT2, not minimap2.
+CT/GA/combined preparation can run concurrently: budget memory for all indexes.
+On exit 137, inspect stderr and memory limits; discard partial job outputs before
+retrying in a fresh directory. A failed run's files are not complete results.
 
 For paired-end directional TAPS input (not ordinary bisulfite reads):
   taf-bismark bismark_genome_preparation --bwamem3 reference/
