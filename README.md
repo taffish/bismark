@@ -1,10 +1,50 @@
-# Bismark for TAFFISH
+# Bismark
 
-`taf-bismark` runs the [Bismark Rust Suite](https://github.com/FelixKrueger/Bismark/releases/tag/bismark-rust-v3.6.0) for bisulfite read alignment, methylation extraction, QC and offline reporting. The TAFFISH tool version is **3.6.0-r1**; the image is `ghcr.io/taffish/bismark:3.6.0-r1` (native Linux amd64 and arm64). For runnable examples, see [command help](docs/help.md) or `taf-bismark --help`.
+Bismark aligns bisulfite sequencing reads to a reference genome and reports DNA methylation calls.
 
-## First run
+> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
 
-Once the version is in the Hub, install it with `taf install bismark 3.6.0-r1`. From a source checkout, use `taf install --from .` instead. `taf-bismark --version` identifies the package; `taf-bismark -- --version` identifies the Bismark executable.
+**TAFFISH Tool** · `bismark` · `3.6.0-r1` · [Upstream](https://felixkrueger.github.io/Bismark/) · [TAFFISH Hub](https://taffish.github.io/en/apps/bismark/3.6.0-r1/)
+
+**[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
+
+## Installation
+
+New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
+
+Container platforms: `linux/amd64`, `linux/arm64`.
+
+```sh
+taf update
+taf install bismark 3.6.0-r1
+```
+
+## Data and Databases
+
+<details>
+<summary>Reference data and shared use</summary>
+
+There is no Bismark model, standard database or automatic downloader. Supply the FASTA for the required assembly. Record its source, assembly/version, checksum, Bismark version and the index backend/options. The original FASTA **and** the entire derived `Bisulfite_Genome/` tree (or `Bwamem3_Index/` for bwa-mem3) constitute the reference. Do not reuse an index built for another backend, assembly or index layout. rammap uses the minimap2 index. Genome preparation writes next to the FASTA; budget memory and disk for the selected genome. The `--combined_index_sequential` option is for combined-index **alignment** with Bowtie 2/HISAT2, not genome preparation; see `bismark align --help`.
+
+On a shared system, an administrator or designated owner can build and verify a new reference in its own writable directory and give users read access to files and traversal access to directories. Ordinary users can then mount that complete versioned directory **read-only**. The [help](docs/help.md) gives a copyable command for Docker, Podman and Apptainer. Select `--genome /mnt` inside the container, keep each job's inputs and writable outputs in its own working directory and do not run preparation against the read-only tree. Changing the reference means preparing a different directory, not overwriting the one in use. Reading and analysis require no network.
+
+</details>
+
+## Quick Start
+
+Use the existing Bismark alignment report `sample_SE_report.txt` and keep `sample-report.html` unused to avoid replacing a report.
+
+```sh
+taf-bismark-v3.6.0-r1 bismark2report --alignment_report sample_SE_report.txt --output sample-report.html
+```
+
+Open `sample-report.html` locally. Missing optional panels do not represent zero measurements.
+
+## Usage
+
+### First run
+
+Install this release from TAFFISH Hub with `taf install bismark 3.6.0-r1`. From a source checkout, use `taf install --from .` instead. `taf-bismark --version` identifies the package; `taf-bismark -- --version` identifies the Bismark executable.
 
 Start in a fresh, writable project directory with `reads.fq.gz` and the chosen assembly's FASTA in `reference/`:
 
@@ -24,13 +64,7 @@ The reports retain upstream layouts and statistics. With missing optional report
 
 This package applies a [minimal report text-escaping patch](docker/report-text-escaping.patch): upstream 3.6.0 inserts sample names into JavaScript and titles/input names into HTML without escaping them. The patch makes these fields display as text, including quotes and markup, without changing counts, calculations or analysis algorithms. Only `bismark2report` and `bismark2summary` are rebuilt from the same fixed official source; `bismark report` and `bismark summary` route to those commands too. The other analysis commands retain the official binary. The raw `bismark.bin` is retained for provenance and is not the patched report entry point. Patch, Cargo lock and compiler provenance are included under `/opt/bismark/reports/provenance/`; this is still the upstream report, not a new viewer.
 
-## Reference data and shared use
-
-There is no Bismark model, standard database or automatic downloader. Supply the FASTA for the required assembly. Record its source, assembly/version, checksum, Bismark version and the index backend/options. The original FASTA **and** the entire derived `Bisulfite_Genome/` tree (or `Bwamem3_Index/` for bwa-mem3) constitute the reference. Do not reuse an index built for another backend, assembly or index layout. rammap uses the minimap2 index. Genome preparation writes next to the FASTA; budget memory and disk for the selected genome. The `--combined_index_sequential` option is for combined-index **alignment** with Bowtie 2/HISAT2, not genome preparation; see `bismark align --help`.
-
-On a shared system, an administrator or designated owner can build and verify a new reference in its own writable directory and give users read access to files and traversal access to directories. Ordinary users can then mount that complete versioned directory **read-only**. The [help](docs/help.md) gives a copyable command for Docker, Podman and Apptainer. Select `--genome /mnt` inside the container, keep each job's inputs and writable outputs in its own working directory and do not run preparation against the read-only tree. Changing the reference means preparing a different directory, not overwriting the one in use. Reading and analysis require no network.
-
-## Commands and aligners
+### Commands and aligners
 
 | Reference or report | Docker | Podman | Apptainer |
 | --- | --- | --- | --- |
@@ -51,7 +85,31 @@ Set `TAFFISH_CONTAINER_BACKEND` to the matching backend; the [help](docs/help.md
 
 The image contains Bowtie 2 2.5.5 (default), HISAT2 2.2.2, minimap2 2.31-r1302, rammap 1.1.1 and bwa-mem3 0.18.0. bwa-mem3 requires AVX2 on x86-64; ARM64 uses the upstream NEON build. The official binary includes BINSEQ support and in-process rammap; `--rammap_subprocess` selects the separate bundled executable. Both rammap routes are experimental upstream. The default aligner output is BAM. This is not the frozen Perl suite and does not bundle Trim Galore, samtools, references or prebuilt indices.
 
-## What changed in 3.6.0
+### TAFFISH help
+
+```sh
+taf-bismark-v3.6.0-r1 --help
+```
+
+See [this release on TAFFISH Hub](https://taffish.github.io/en/apps/bismark/3.6.0-r1/) for the original help and, where available, structured guides, parameters and command previews.
+
+## Inputs and Outputs
+
+Keep the BAM file and conventionally named text reports together so the project summary can find them. The summary includes an HTML report and a matching text table. New reports replace files with the same names.
+
+## Technical Details
+
+Release: [v3.6.0-r1](https://github.com/taffish/bismark/tree/v3.6.0-r1) · [Package manifest](https://github.com/taffish/bismark/blob/ebfaad29597592b3e1ff07ef01a9bb41881c7fa8/taffish.toml) · Image: `ghcr.io/taffish/bismark:3.6.0-r1`
+
+<details>
+<summary>Package overview</summary>
+
+`taf-bismark` runs the [Bismark Rust Suite](https://github.com/FelixKrueger/Bismark/releases/tag/bismark-rust-v3.6.0) for bisulfite read alignment, methylation extraction, QC and offline reporting. The TAFFISH tool version is **3.6.0-r1**; the image is `ghcr.io/taffish/bismark:3.6.0-r1` (native Linux amd64 and arm64). For runnable examples, see [command help](docs/help.md) or `taf-bismark --help`.
+
+</details>
+
+<details>
+<summary>What changed in 3.6.0</summary>
 
 - Bowtie 2 combined-index alignment now streams converted reads in directional, PBAT and all three non-directional models. With named pipes available, no converted-read FASTQ files are written in `--temp_dir`. `--no_stream_converted` retains file conversion; HISAT2 still uses files.
 - Paired `--combined_index_single_pass` now rejects mates with unequal record counts instead of silently stopping at the shorter input, and propagates a killed Bowtie 2 process as exit `128 + N`.
@@ -75,7 +133,15 @@ The existing TAPS/Illumina 5-Base bwa-mem3, CRAM and rammap paths remain. For di
 
 bwa-mem3 indices are assembly-specific and can be large: upstream estimates roughly 104 GB RAM to build a human index and 23 GB for the index; temporary build files require additional disk space. Very small paired-end inputs may not supply enough unique pairs for bwa-mem3's insert-size estimation, yielding no accepted paired alignments; inspect the alignment report and stderr, not just the presence of a BAM. Only tiny artificial references are used in packaging tests. Neither a genome nor a prepared index is downloaded or bundled.
 
-## Build, licenses and citation
+</details>
+
+## License and Citation
+
+TAFFISH packaging: `Apache-2.0`.
+
+Upstream license information: GPL-3.0-only.
+
+### Build, licenses and citation
 
 The native images measure 453,697,325 bytes (432.7 MiB) on amd64 and 462,760,626 bytes (441.3 MiB) on arm64, as reported by the local Docker engines; registry download sizes differ. The bwa-mem3 runtime includes Debian's OpenMP library and its LLVM dependency; compilers and build caches are not included. Reference FASTA, indices and analysis results require additional disk space.
 
@@ -84,3 +150,7 @@ Native builds and generated-wrapper checks passed on ARM64 Docker/Podman and amd
 The official Linux suite assets and source at commit `5e831234894684bb9361a73040e5ff3101059146` are SHA-256 checked. The canonical version shim exposes the pipeline-compatible banner and routes the two report subcommands to their text-escaped builds; analysis calls go to the official executable. Aligner sources are pinned; the retained HISAT2 SIMDe portability patch allows native ARM64 compilation. Base images have fixed digests, and the report build uses the upstream Cargo lock. Distribution package repositories and Cargo registry/git availability can change, so a clean rebuild also depends on those external inputs.
 
 TAFFISH packaging is Apache-2.0; Bismark is GPL-3.0-only. Bowtie 2 and HISAT2 retain their GPL licenses; minimap2, rammap and bwa-mem3 are MIT. Bundled sources, checksums and third-party notices are under `/opt/bismark/share`, `/opt/aligners/share`, `/opt/rammap/share` and `/opt/bwamem3/share`. See the [upstream manual](https://felixkrueger.github.io/Bismark/) and cite [Krueger and Andrews, Bioinformatics (2011)](https://doi.org/10.1093/bioinformatics/btr167).
+
+### Citing TAFFISH
+
+Han K et al. [TAFFISH: shell-native command-level reproducibility for bioinformatics](https://doi.org/10.1093/bioinformatics/btag825). *Bioinformatics*. 2026;42(12):btag825.
