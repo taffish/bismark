@@ -8,6 +8,15 @@ Bismark aligns bisulfite sequencing reads to a reference genome and reports DNA 
 
 **[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
+## What's Included
+
+Bismark Rust Suite 3.6.0 provides 12 main commands. The default is `bismark`. Supply your own reference FASTA. SLAM-seq is unsupported.
+
+- `bismark_genome_preparation` prepares indexes for alignment with `bismark`. Bundled backends include Bowtie 2, HISAT2, minimap2, rammap and `bwa-mem3`. The last requires AVX2 on x86-64 and is the only backend for Illumina 5-Base.
+- `deduplicate_bismark`, `bam2nuc`, `NOMe_filtering`, `filter_non_conversion` and `methylation_consistency` handle duplicate removal, filtering and quality checks.
+- `bismark_methylation_extractor`, `bismark2bedGraph` and `coverage2cytosine` extract calls and convert coverage files.
+- `bismark2report` and `bismark2summary` generate sample and project reports. They replace reports with matching output names.
+
 ## Installation
 
 New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
