@@ -2,9 +2,14 @@
 
 Bismark aligns bisulfite sequencing reads to a reference genome and reports DNA methylation calls.
 
-> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
+Bismark is developed by the [Bismark project](https://felixkrueger.github.io/Bismark/). [TAFFISH](https://taffish.com) maintains this package and its container images.
 
-**TAFFISH Tool** · `bismark` · `3.6.0-r1` · [Upstream](https://felixkrueger.github.io/Bismark/) · [TAFFISH Hub](https://taffish.github.io/en/apps/bismark/3.6.0-r1/)
+> If you find TAFFISH useful in your research, please [cite our paper](https://doi.org/10.1093/bioinformatics/btag825).
+
+**TAFFISH Tool** · `bismark` · `3.6.0-r1`
+
+📖 **Usage guide** — Explore commands and parameters on [TAFFISH Hub](https://taffish.github.io/en/apps/bismark/3.6.0-r1/).\
+📦 **Container images** — Available on [Docker Hub](https://hub.docker.com/r/taffish/bismark) and [GHCR](https://github.com/taffish/bismark/pkgs/container/bismark).
 
 **[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
